@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BTC Analyst — Live Dashboard</title>
+<style>
+  :root {
+    --bg: #0f1419;
+    --panel: #1a2129;
+    --panel-2: #222b35;
+    --ink: #e8ecf1;
+    --muted: #8b97a5;
+    --line: #2e3944;
+    --accent: #f7931a;
+    --good: #3ddc84;
+    --bad: #ff6b6b;
+    --warn: #ffc759;
+    --mono: "SF Mono", Consolas, "Roboto Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.45;
+  }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 18px 20px 48px; }
+  header.top {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+    padding: 12px 0 16px; border-bottom: 1px solid var(--line); margin-bottom: 16px;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .coin {
+    width: 38px; height: 38px; border-radius: 50%;
+    background: var(--accent); color: #1a1207;
+    font-family: var(--mono); font-weight: 800; font-size: 22px;
+    display: grid; place-items: center;
+  }
+  .brand h1 { font-size: 20px; font-weight: 700; margin: 0; letter-spacing: 0.2px; }
+  .brand .sub { font-size: 11px; color: var(--muted); margin-left: 1px; }
+  .clock { font-family: var(--mono); font-size: 13px; color: var(--muted); text-align: right; }
+  .clock .ettime { color: var(--ink); font-size: 18px; font-weight: 600; }
+  .btn {
+    background: var(--panel-2); border: 1px solid var(--line); color: var(--ink);
+    padding: 7px 14px; border-radius: 8px; font-size: 13px; cursor: pointer; font-weight: 600;
+  }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px;
+  }
+  .card .label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); margin-bottom: 6px; }
+  .card .big { font-family: var(--mono); font-size: 26px; font-weight: 700; letter-spacing: -0.5px; }
+  .card .big.amber { color: var(--accent); }
+  .card .meta { font-size: 11px; color: var(--muted); margin-top: 6px; }
+  .card .meta .dot { color: var(--good); }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; margin-bottom: 14px; }
+  .panel h2 { font-size: 14px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin: 0 0 12px; font-weight: 700; }
+  .cycle-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+  .fact { background: var(--panel-2); border-radius: 8px; padding: 10px 12px; }
+  .fact .k { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; }
+  .fact .v { font-family: var(--mono); font-size: 15px; margin-top: 4px; }
+  .fact .v.amber { color: var(--accent); }
+  .note { color: var(--muted); font-size: 12px; margin-top: 10px; font-style: italic; }
+
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
+  .controls .group { display: flex; align-items: center; gap: 6px; }
+  .controls .group .lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; }
+  .pill {
+    background: var(--panel-2); border: 1px solid var(--line); color: var(--muted);
+    padding: 5px 11px; border-radius: 20px; font-size: 12px; cursor: pointer; font-family: var(--mono);
+  }
+  .pill.active { background: var(--accent); color: #1a1207; border-color: var(--accent); font-weight: 700; }
+  .split { display: grid; grid-template-columns: 1.6fr 1fr; gap: 18px; }
+  @media (max-width: 880px) { .split { grid-template-columns: 1fr; } }
+
+  #chartWrap { background: var(--panel-2); border-radius: 10px; padding: 10px 10px 4px; }
+  .chart-caption { display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); padding: 2px 4px 6px; }
+  #heatmap { font-family: var(--mono); font-size: 11px; max-height: 340px; overflow-y: auto; padding: 2px; }
+  .hrow { display: flex; align-items: center; gap: 6px; padding: 2px 2px; border-radius: 4px; cursor: default; }
+  .hrow .lvl { width: 96px; color: var(--muted); text-align: right; }
+  .hrow .bar { height: 14px; border-radius: 3px; min-width: 2px; }
+  .hrow .sz { width: 64px; color: var(--muted); text-align: right; }
+  .hrow.ask .bar { background: rgba(255,107,107,.75); }
+  .hrow.bid .bar { background: rgba(61,220,132,.75); }
+  .hrow.outside { opacity: 0.25; }
+  .hrow.current { outline: 1px solid var(--accent); background: rgba(247,147,26,.08); }
+  .hrow-divider { text-align: center; margin: 4px 0; font-size: 10px; color: var(--muted); letter-spacing: 1px; }
+
+  .briefing { font-size: 13px; line-height: 1.55; }
+  .briefing h3 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--accent); margin: 14px 0 6px; }
+  .briefing h3:first-child { margin-top: 0; }
+  .briefing p { margin: 0 0 8px; }
+  .tag { display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: 0.6px; padding: 2px 8px; border-radius: 12px; border: 1px solid var(--line); color: var(--muted); margin-left: 6px; vertical-align: middle; }
+  .tag.warn { color: var(--warn); border-color: var(--warn); }
+  .disclaimer { font-size: 11px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 12px; margin-top: 14px; }
+  .footer { text-align: center; color: var(--muted); font-size: 11px; margin-top: 18px; }
+  .live-dot { display:inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--good); margin-right: 5px; vertical-align: middle; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <div class="coin">₿</div>
+      <div>
+        <h1>BTC Analyst</h1>
+        <div class="sub">Live Bitcoin dashboard · cycle / Mayer / IBIT / liquidity</div>
+      </div>
+    </div>
+    <div style="text-align: right; display: flex; align-items: center; gap: 14px;">
+      <div class="clock">
+        <div class="ettime" id="etClock">--:--:-- ET</div>
+        <div id="updatedStamp" style="font-size: 11px;">loading…</div>
+      </div>
+      <button class="btn" id="refreshBtn">↻ Refresh</button>
+    </div>
+  </header>
+
+  <section class="cards" id="cards">
+    <div class="card">
+      <div class="label">Live BTC price</div>
+      <div class="big amber" id="btcPrice">—</div>
+      <div class="meta"><span class="dot">●</span> <span id="btcSrc">connecting…</span></div>
+    </div>
+    <div class="card">
+      <div class="label">Mayer Multiple</div>
+      <div class="big" id="mayer">—</div>
+      <div class="meta" id="mayerBand">—</div>
+    </div>
+    <div class="card">
+      <div class="label">200-day MA</div>
+      <div class="big" id="ma200">—</div>
+      <div class="meta">Coinbase 200-close MA</div>
+    </div>
+    <div class="card">
+      <div class="label">IBIT price</div>
+      <div class="big" id="ibitPrice">—</div>
+      <div class="meta" id="ibitMeta">—</div>
+    </div>
+    <div class="card">
+      <div class="label">IBIT short interest (media-reported)</div>
+      <div class="big" id="ibitShort">—</div>
+      <div class="meta" id="ibitShortMeta">—</div>
+    </div>
+    <div class="card">
+      <div class="label">IBIT short volume (FINRA — Reg SHO, public)</div>
+      <div class="big" id="ibitFinraShort">—</div>
+      <div class="meta" id="ibitFinraMeta">—</div>
+    </div>
+  </section>
+
+  <section class="panel" id="cyclePanel">
+    <h2>Four-year cycle position</h2>
+    <div class="cycle-grid" id="cycleGrid"></div>
+    <div class="note" id="cycleNote"></div>
+  </section>
+
+  <section class="panel" id="liquidityPanel">
+    <h2>Liquidity heatmap <span style="color: var(--muted); font-weight: 400; letter-spacing: 0;">(Binance public depth — BTCUSDT)</span></h2>
+    <div class="controls">
+      <div class="group">
+        <span class="lbl">Range</span>
+        <button class="pill" data-range="0.5">±0.5%</button>
+        <button class="pill active" data-range="1">±1%</button>
+        <button class="pill" data-range="2">±2%</button>
+        <button class="pill" data-range="5">±5%</button>
+      </div>
+      <div class="group">
+        <span class="lbl">View</span>
+        <button class="pill active" data-view="both">Bids &amp; Asks</button>
+        <button class="pill" data-view="bid">Bids</button>
+        <button class="pill" data-view="ask">Asks</button>
+      </div>
+      <div style="margin-left:auto; font-size: 11px; color: var(--muted);" id="heatmapStatus"></div>
+    </div>
+
+    <div class="split">
+      <div>
+        <div id="chartWrap">
+          <div class="chart-caption"><span id="chartTitle">BTC/USD — live band</span><span id="bandLabel">±1% band</span></div>
+          <svg id="priceChart" viewBox="0 0 320 180" width="100%" height="150" preserveAspectRatio="none"></svg>
+        </div>
+      </div>
+      <div>
+        <div id="heatmap"></div>
+      </div>
+    </div>
+    <div class="note" id="heatmapNote">Filter band above shades the price chart; rows outside the band are dimmed. Data from Binance public depth mirror.</div>
+  </section>
+
+  <section class="panel" id="briefingPanel">
+    <h2>Daily market assessment <span style="color: var(--muted); font-weight: 400; letter-spacing: 0;">(auto-generated — not financial advice)</span></h2>
+    <div class="briefing" id="briefing"></div>
+  </section>
+
+  <div class="disclaimer">
+    Automated dashboard. Data is public and unreconciled: Coinbase (price, 200-day MA), Binance public depth mirror (order book), Yahoo Finance (IBIT last snapshot), and media-reported FINRA short interest for IBIT (dated 2026-12-15). Cycle position is a framework, not a forecast. Nothing here is personalized financial advice. Past performance does not predict future results.
+  </div>
+  <div class="footer">BTC Analyst · built for the 2026–2029 cycle watch · refreshed daily</div>
+</div>
+
+<script src="assets/snapshot.js"></script>
+<script>
+(function () {
+  "use strict";
+  var DATA = window.DATA || {};
+  var state = {
+    price: null,
+    ma200: null,
+    mayer: null,
+    ibit: null,
+    depth: null,
+    cycle: DATA.cycle || null,
+    ibit_short: DATA.ibit_short || null,
+    finra: DATA.finra || null,
+    updatedAt: null,
+    rangePct: 1,
+    view: "both",
+    mode: "snapshot" // "snapshot" | "live"
+  };
+
+  var ET = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+  var $fmt = function (n, d) { if (n == null || isNaN(n)) return "—"; return "$" + n.toLocaleString("en-US", { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 }); };
+  var $fmtC = function (n) { return n == null ? "—" : n.toLocaleString("en-US"); };
+  var $fmtPct = function (n) { return n == null ? "—" : (n >= 0 ? "+" : "") + n.toFixed(2) + "%"; };
+
+  // ---------- ET clock ----------
+  function tickClock() {
+    var now = new Date();
+    document.getElementById("etClock").textContent = ET.format(now) + " ET";
+  }
+  setInterval(tickClock, 1000); tickClock();
+
+  function setUpdatedStamp() {
+    var t = DATA.updated_at || state.updatedAt;
+    if (!t) return;
+    try {
+      var d = new Date(t);
+      document.getElementById("updatedStamp").textContent = "Last updated " +
+        d.toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) + " ET";
+    } catch (e) {}
+  }
+
+  // ---------- Cycle panel ----------
+  function renderCycle() {
+    var c = state.cycle;
+    if (!c) return;
+    var g = document.getElementById("cycleGrid");
+    g.innerHTML =
+      fact("Cycle low", $fmt(c.low.price) + " · " + c.low.date, true) +
+      fact("Prior peak", $fmt(c.top_reference.price) + " · " + c.top_reference.date, false) +
+      fact("Next halving", c.halving_date, false) +
+      fact("Next peak window", c.next_peak_window, false);
+    document.getElementById("cycleNote").textContent = c.phase + " — " + c.note;
+    function fact(k, v, warm) {
+      return '<div class="fact"><div class="k">' + k + '</div><div class="v' + (warm ? " amber" : "") + '">' + v + '</div></div>';
+    }
+  }
+
+  // ---------- Cards ----------
+  function renderCards(live) {
+    var price = state.price;
+    if (price == null) price = (DATA.btc_price || {}).price;
+    document.getElementById("btcPrice").textContent = $fmt(price);
+    document.getElementById("btcSrc").textContent = live ? "live · Coinbase" : "snapshot · Coinbase";
+
+    var mayer = state.mayer;
+    document.getElementById("mayer").textContent = mayer ? mayer.value.toFixed(3) : "—";
+    document.getElementById("mayerBand").textContent = mayer ? mayer.band : "—";
+
+    var ma = state.ma200 || (DATA.btc_candles || {}).ma200;
+    document.getElementById("ma200").textContent = ma ? $fmt(ma) : "—";
+
+    var ibit = state.ibit;
+    if (ibit && ibit.price) {
+      document.getElementById("ibitPrice").textContent = $fmt(ibit.price, 2);
+      document.getElementById("ibitMeta").textContent =
+        $fmtPct(ibit.change_pct) + " (day) · " + (ibit.source || "Yahoo (snapshot)") + " — not live";
+    } else {
+      document.getElementById("ibitPrice").textContent = "—";
+      document.getElementById("ibitMeta").textContent = "—";
+    }
+
+    var s = state.ibit_short;
+    if (s) {
+      document.getElementById("ibitShort").textContent = $fmtC(s.latest_reported);
+      document.getElementById("ibitShortMeta").textContent = s.as_of + " · ~" + s.float_pct + "% of float · " + $fmtPct(s.change_pct) + " vs prior report (media-reported, not live)";
+    }
+
+    var finra = state.finra;
+    if (finra) {
+      document.getElementById("ibitFinraShort").textContent = $fmtC(Math.round(finra.short_volume)) + " sh";
+      document.getElementById("ibitFinraMeta").textContent =
+        finra.date + " · " + finra.short_pct + "% of total volume (" + $fmtC(Math.round(finra.total_volume)) + " sh) · FINRA Reg SHO public file";
+    } else {
+      document.getElementById("ibitFinraShort").textContent = "—";
+      document.getElementById("ibitFinraMeta").textContent = "No public FINRA short-sale record available in this snapshot";
+    }
+  }
+
+  // ---------- Chart ----------
+  function renderChart() {
+    var svg = document.getElementById("priceChart");
+    var series = ((DATA.btc_candles || {}).series || []).slice().reverse();
+    if (!series || series.length < 2) { svg.innerHTML = '<text x="10" y="90" fill="#8b97a5" font-size="12">No candle data in snapshot</text>'; return; }
+    var price = state.price || series[series.length - 1];
+    var bandHalf = price * (state.rangePct / 100);
+    var lo = Math.min.apply(null, series) - bandHalf;
+    var hi = Math.max.apply(null, series) + bandHalf;
+    var pad = (hi - lo) * 0.08 || 1;
+    lo -= pad; hi += pad;
+    var min = lo, max = hi;
+    function x(i) { return 8 + i * (304 / (series.length - 1)); }
+    function y(v) { return 172 - ((v - min) / (max - min)) * 150; }
+    var bandTop = y(price + bandHalf), bandBottom = y(price - bandHalf);
+    var path = "M " + x(0) + " " + y(series[0]);
+    for (var i = 1; i < series.length; i++) path += " L " + x(i) + " " + y(series[i]);
+    var lastX = x(series.length - 1), lastY = y(series[series.length - 1]);
+    svg.innerHTML =
+      '<rect x="0" y="' + bandTop + '" width="320" height="' + Math.max(1, bandBottom - bandTop) + '" fill="rgba(247,147,26,0.10)" stroke="rgba(247,147,26,0.45)" stroke-width="0.5" stroke-dasharray="3 3"/>' +
+      '<polyline points="' + series.map(function (v, i) { return x(i) + "," + y(v); }).join(" ") + '" fill="none" stroke="#f7931a" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>' +
+      '<circle cx="' + lastX + '" cy="' + lastY + '" r="3.5" fill="#f7931a" stroke="#0f1419" stroke-width="1.5"/>' +
+      '<text x="' + (lastX + 2) + '" y="' + (lastY - 7) + '" fill="#e8ecf1" font-size="10" font-family="Consolas, monospace">$' + price.toLocaleString("en-US", { maximumFractionDigits: 0 }) + '</text>';
+    document.getElementById("bandLabel").textContent = "±" + state.rangePct + "% band";
+    document.getElementById("chartTitle").textContent = "BTC/USD — " + series.length + "-session closes (snapshot)";
+  }
+
+  // ---------- Heatmap ----------
+  function depthRows() {
+    var depth = state.depth;
+    if (!depth || !depth.bids || !depth.asks) return null;
+    var bids = depth.bids.map(function (b) { return { side: "bid", price: b[0], qty: b[1] }; })
+      .sort(function (a, b) { return b.price - a.price; }); // closest to seller price first
+    var asks = depth.asks.map(function (a) { return { side: "ask", price: a[0], qty: a[1] }; })
+      .sort(function (a, b) { return a.price - b.price; });  // lowest asks first
+    return { bids: bids, asks: asks };
+  }
+
+  function renderHeatmap() {
+    var el = document.getElementById("heatmap");
+    var depth = depthRows();
+    if (!depth) {
+      el.innerHTML = '<div class="hrow"><div class="lvl">No depth data in snapshot</div></div>';
+      document.getElementById("heatmapStatus").textContent = "no depth data";
+      return;
+    }
+    var view = state.view;
+    var price = state.price || (DATA.btc_price || {}).price;
+    var bandHalf = (price && state.rangePct) ? price * (state.rangePct / 100) : 0;
+    var rows = view === "ask" ? depth.asks : view === "bid" ? depth.bids : depth.asks.concat(depth.bids);
+    var maxCum = 0;
+    var maxBidCum = 0, maxAskCum = 0;
+    var cumBid = 0, cumAsk = 0;
+    depth.bids.forEach(function (r) { cumBid += r.qty; if (cumBid > maxBidCum) maxBidCum = cumBid; });
+    depth.asks.forEach(function (r) { cumAsk += r.qty; if (cumAsk > maxAskCum) maxAskCum = cumAsk; });
+    maxCum = Math.max(maxBidCum, maxAskCum);
+    var html = "";
+    // Asks above (lowest price first -> going up)
+    if (view !== "bid") depth.asks.forEach(function (r) { html += depthRowHtml(r, bandHalf, price, maxAskCum, view); });
+    html += '<div class="hrow current" style="justify-content:center; background: rgba(247,147,26,0.18);"><div class="lvl" style="color: var(--accent); font-weight: 700; min-width: 96px;">● $' + (price ? price.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—") + "</div></div>";
+    if (view !== "ask") depth.bids.forEach(function (r) { html += depthRowHtml(r, bandHalf, price, maxBidCum, view); });
+    el.innerHTML = html;
+    var visible = rows.length;
+    document.getElementById("heatmapStatus").textContent = visible + " levels · max cumulative depth " + maxCum.toFixed(1) + " BTC" + (state.mode === "live" ? " · live" : " · snapshot");
+  }
+
+  function depthRowHtml(r, bandHalf, price, maxCum, view) {
+    var dist = price ? Math.abs(r.price - price) : 0;
+    var outside = price ? dist > bandHalf : false;
+    var width = Math.max(4, (r.qty / maxCum) * 100);
+    return '<div class="hrow ' + r.side + (outside ? " outside" : "") + '">' +
+      '<div class="lvl">' + r.price.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '</div>' +
+      '<div class="bar" style="width:' + width + '%"></div>' +
+      '<div class="sz">' + r.qty.toLocaleString("en-US", { maximumFractionDigits: 2 }) + '</div>' +
+      '</div>';
+  }
+
+  // ---------- Briefing ----------
+  function renderBriefing() {
+    var price = state.price || (DATA.btc_price || {}).price;
+    var mayer = state.mayer;
+    var s = state.ibit_short;
+    var date = DATA.updated_at ? new Date(DATA.updated_at).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "long", day: "numeric", year: "numeric" }) : "today";
+
+    var mayerPart = mayer
+      ? "The Mayer Multiple sits at <b>" + mayer.value.toFixed(3) + "</b> (" + mayer.band + "). Below ~0.6 is the historical accumulation zone; above 1.0 is a relatively strong market."
+      : "The Mayer Multiple is not available in this snapshot.";
+    var ibitPart = s
+      ? "IBIT short interest is at a record <b>" + s.latest_reported.toLocaleString("en-US") + " shares</b> (~" + s.float_pct + "% of float, " + s.as_of + " — media-reported, not live). Heavy hedge-fund shorts alongside institutional re-entry is a classic late-cycle tension."
+      : "IBIT short interest is not in this snapshot.";
+    var finraPart = (state.finra)
+      ? "On " + state.finra.date + ", FINRA's consolidated public short-sale file shows ~" + $fmtC(Math.round(state.finra.short_volume)) + " shares of IBIT short volume (" + state.finra.short_pct + "% of the day's " + $fmtC(Math.round(state.finra.total_volume)) + " total shares)."
+      : "No FINRA short-sale record for IBIT is available in this snapshot.";
+    var cyclePart = "BTC remains roughly 60–65% below the prior cycle peak; the cycle is in a drawdown/bottoming phase with the halving expected ~April 2028 (next peak window Late 2029).";
+    var distWarn = price && mayer ? "At this level, a Mayer reading this low typically coincides with historical accumulation behavior." : "";
+
+    document.getElementById("briefing").innerHTML =
+      '<h3>Price &amp; cycle</h3><p>' + date + ' — BTC is trading near <b>' + $fmt(price) + '</b>. ' + cyclePart + '</p>' +
+      '<h3>Mayer Multiple</h3><p>' + mayerPart + '</p>' +
+      '<h3>Hedge funds &amp; positioning</h3><p>' + ibitPart + ' ' + finraPart + '</p>' +
+      '<h3>What we watch next</h3><p>Sustained movement through the 200-day MA (~' + $fmt(state.ma200 || (DATA.btc_candles || {}).ma200) + "), the Mayer Multiple crossing back above 1.0 (Bullish phase), and any shift in short-interest pressure into the 2028 halving. " + distWarn + "</p>";
+  }
+
+  // ---------- Rendering entry ----------
+  function renderAll(live) {
+    renderCycle();
+    renderCards(live);
+    renderChart();
+    renderHeatmap();
+    renderBriefing();
+    setUpdatedStamp();
+  }
+
+  // ---------- Live fetches ----------
+  function fetchLiveSpot() {
+    return fetch("https://api.coinbase.com/v2/prices/BTC-USD/spot", { headers: { "Accept": "application/json" } })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        var price = parseFloat(d.data.amount);
+        state.price = price;
+        state.updatedAt = new Date().toISOString();
+        var ma = state.ma200 || (DATA.btc_candles || {}).ma200;
+        if (ma) state.mayer = { value: price / ma, band: ma ? bandFor(price / ma) : "", note: "" };
+      })
+      .catch(function () { /* snapshot fallback */ });
+  }
+
+  function fetchLiveDepth() {
+    return fetch("https://data-api.binance.vision/api/v3/depth?symbol=BTCUSDT&limit=100", { headers: { "Accept": "application/json" } })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d && d.bids && d.asks) {
+          state.depth = { bids: d.bids.map(function (b) { return [parseFloat(b[0]), parseFloat(b[1])]; }),
+                          asks: d.asks.map(function (a) { return [parseFloat(a[0]), parseFloat(a[1])]; }),
+                          source: "Binance public depth (live)" };
+        }
+      })
+      .catch(function () { /* snapshot fallback */ });
+  }
+
+  function bandFor(m) {
+    return m < 0.6 ? "below 0.6 (oversold / accumulation zone)" :
+           m < 1.0 ? "0.6-1.0 (fair value band)" :
+           m < 2.4 ? "1.0-2.4 (bullish phase)" : "above 2.4 (very elevated)";
+  }
+
+  function boot() {
+    // snapshot baseline
+    state.price = state.price || (DATA.btc_price || {}).price;
+    state.ma200 = state.ma200 || (DATA.btc_candles || {}).ma200;
+    state.mayer = state.mayer || DATA.mayer;
+    state.ibit = state.ibit || DATA.ibit;
+    state.depth = state.depth || DATA.depth;
+    state.cycle = DATA.cycle || state.cycle;
+    state.ibit_short = state.ibit_short || DATA.ibit_short;
+    state.finra = state.finra || DATA.finra;
+    state.updatedAt = DATA.updated_at;
+    renderAll(false);
+
+    // same-origin refresh (works when served; blocked on file://)
+    fetch("./data/latest.json").then(function (r) { return r.json(); }).then(function (d) {
+      if (d && d.btc_price && d.btc_price.price) {
+        state.price = d.btc_price.price;
+        state.ma200 = d.btc_candles && d.btc_candles.ma200 ? d.btc_candles.ma200 : state.ma200;
+        if (state.ma200) state.mayer = { value: state.price / state.ma200, band: bandFor(state.price / state.ma200), note: "" };
+        state.ibit = d.ibit || state.ibit;
+        state.depth = d.depth || state.depth;
+        state.cycle = d.cycle || state.cycle;
+        state.ibit_short = d.ibit_short || state.ibit_short;
+        state.finra = d.finra || state.finra;
+        state.updatedAt = d.updated_at || state.updatedAt;
+        document.getElementById("updatedStamp").textContent = "Refreshed from local data snapshot";
+        renderAll(false);
+      }
+    }).catch(function () { /* offline / file:// */ });
+
+    // live in-page fetches
+    Promise.all([fetchLiveSpot(), fetchLiveDepth()]).then(function () {
+      state.mode = "live";
+      renderAll(true);
+    });
+  }
+
+  // ---------- Controls ----------
+  document.querySelectorAll(".pill").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var group = btn.classList.contains("pill") ? (btn.dataset.range ? "range" : "view") : btn.dataset.range ? "range" : "view";
+      var selector = group === "range" ? "[data-range]" : "[data-view]";
+      document.querySelectorAll(selector).forEach(function (b) { b.classList.remove("active"); });
+      btn.classList.add("active");
+      if (group === "range") state.rangePct = parseFloat(btn.dataset.range);
+      if (group === "view") state.view = btn.dataset.view;
+      renderChart(); renderHeatmap();
+    });
+  });
+
+  document.getElementById("refreshBtn").addEventListener("click", function () {
+    var btn = this; btn.textContent = "Refreshing…";
+    Promise.all([fetchLiveSpot(), fetchLiveDepth()]).then(function () {
+      state.mode = "live"; renderAll(true); btn.textContent = "↻ Refresh";
+    });
+  });
+
+  setInterval(function () {
+    Promise.all([fetchLiveSpot(), fetchLiveDepth()]).then(function () {
+      state.mode = "live"; renderAll(true);
+    });
+  }, 15000);
+
+  boot();
+})();
+</script>
+</body>
+</html>
